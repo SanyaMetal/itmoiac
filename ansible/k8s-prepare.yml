@@ -1,0 +1,144 @@
+---
+- name: Prepare Ubuntu nodes for kubeadm with Docker
+  hosts: kubernetes
+  become: true
+  serial: 1
+  any_errors_fatal: true
+
+  vars:
+    k8s_version: "1.35.12-1.1"
+    k8s_repo: https://pkgs.k8s.io/core:/stable:/v1.35/deb
+    cri_socket: unix:///run/cri-dockerd.sock
+    cri_url: https://github.com/Mirantis/cri-dockerd/releases/download/v0.4.11/cri-dockerd_0.4.11.3-0.ubuntu-noble_amd64.deb
+    cri_hash: sha256:71959d6f2261f58f294bbd25cb40218a7b5223f9849f778ec8b025c675e2aec3
+
+  tasks:
+    - name: Check platform and swap
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['distribution'] == 'Ubuntu'
+          - ansible_facts['distribution_release'] == 'noble'
+          - ansible_facts['architecture'] == 'x86_64'
+          - ansible_facts['swaptotal_mb'] == 0
+
+    - name: Install prerequisites
+      ansible.builtin.apt:
+        name: [ca-certificates, xz-utils, kmod]
+        update_cache: true
+        cache_valid_time: 3600
+        lock_timeout: 300
+
+    - name: Load bridge filtering at boot
+      ansible.builtin.copy:
+        dest: /etc/modules-load.d/itmoiac.conf
+        content: "br_netfilter\n"
+        mode: "0644"
+
+    - name: Load bridge filtering now
+      ansible.builtin.command: modprobe br_netfilter
+      args:
+        creates: /sys/module/br_netfilter
+
+    - name: Persist Kubernetes network settings
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/99-itmoiac.conf
+        mode: "0644"
+        content: |
+          net.ipv4.ip_forward = 1
+          net.bridge.bridge-nf-call-iptables = 1
+          net.bridge.bridge-nf-call-ip6tables = 1
+
+    - name: Apply network settings
+      ansible.builtin.command: sysctl -p /etc/sysctl.d/99-itmoiac.conf
+      changed_when: false
+
+    - name: Download verified cri-dockerd package
+      ansible.builtin.get_url:
+        url: "{{ cri_url }}"
+        dest: /var/cache/apt/cri-dockerd-0.4.11.deb
+        checksum: "{{ cri_hash }}"
+        mode: "0644"
+        timeout: 60
+
+    - name: Install cri-dockerd
+      ansible.builtin.apt:
+        deb: /var/cache/apt/cri-dockerd-0.4.11.deb
+        lock_timeout: 300
+
+    - name: Enable the CRI socket and service
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+        daemon_reload: true
+      loop:
+        - cri-docker.socket
+        - cri-docker.service
+
+    - name: Create APT keyring directory
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Download Kubernetes signing key
+      ansible.builtin.get_url:
+        url: "{{ k8s_repo }}/Release.key"
+        dest: /etc/apt/keyrings/kubernetes.asc
+        mode: "0644"
+
+    - name: Configure signed Kubernetes repository
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/kubernetes.list
+        mode: "0644"
+        content: |
+          deb [signed-by=/etc/apt/keyrings/kubernetes.asc] {{ k8s_repo }}/ /
+
+    - name: Install Kubernetes tools
+      ansible.builtin.apt:
+        update_cache: true
+        lock_timeout: 300
+        name:
+          - "kubelet={{ k8s_version }}"
+          - "kubeadm={{ k8s_version }}"
+          - "kubectl={{ k8s_version }}"
+          - cri-tools
+
+    - name: Prevent unplanned Kubernetes upgrades
+      ansible.builtin.dpkg_selections:
+        name: "{{ item }}"
+        selection: hold
+      loop: [kubelet, kubeadm, kubectl]
+
+    - name: Enable kubelet for kubeadm
+      ansible.builtin.systemd_service:
+        name: kubelet
+        enabled: true
+
+    - name: Configure crictl
+      ansible.builtin.copy:
+        dest: /etc/crictl.yaml
+        mode: "0644"
+        content: |
+          runtime-endpoint: {{ cri_socket }}
+          image-endpoint: {{ cri_socket }}
+          timeout: 10
+          debug: false
+
+    - name: Verify the Docker CRI endpoint
+      ansible.builtin.command: "crictl --runtime-endpoint {{ cri_socket }} version"
+      register: cri
+      changed_when: false
+      retries: 5
+      delay: 3
+      until: cri.rc == 0
+
+    - name: Show runtime version
+      ansible.builtin.debug:
+        var: cri.stdout_lines
+
+    - name: Confirm Docker and CRI v1
+      ansible.builtin.assert:
+        that:
+          - cri.stdout is search('RuntimeName:\s+docker\s')
+          - cri.stdout is search('RuntimeApiVersion:\s+v1\s*$')

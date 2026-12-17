@@ -1,0 +1,50 @@
+---
+- name: Join workers to the Kubernetes cluster
+  hosts: workers
+  become: true
+  gather_facts: false
+  vars:
+    master: "{{ groups['masters'][0] }}"
+    cri_socket: unix:///run/cri-dockerd.sock
+
+  tasks:
+    - name: Check local kubelet configuration
+      ansible.builtin.stat:
+        path: /etc/kubernetes/kubelet.conf
+      register: kubelet_config
+
+    - name: Connect a new worker
+      when: not kubelet_config.stat.exists
+      block:
+        - name: Check that the worker can reach the Kubernetes API
+          ansible.builtin.wait_for:
+            host: "{{ hostvars[master]['ansible_host'] }}"
+            port: 6443
+            timeout: 20
+
+        - name: Generate a short-lived join command on the control plane
+          ansible.builtin.command: kubeadm token create --ttl 15m --print-join-command
+          delegate_to: "{{ master }}"
+          register: join_command
+          no_log: true
+
+        - name: Join the worker using Docker
+          ansible.builtin.command: "{{ join_command.stdout }} --cri-socket={{ cri_socket }}"
+          no_log: true
+
+    - name: Wait for the worker to become Ready
+      ansible.builtin.command: >-
+        kubectl --kubeconfig=/etc/kubernetes/admin.conf
+        wait --for=condition=Ready node/{{ inventory_hostname }} --timeout=180s
+      delegate_to: "{{ master }}"
+      changed_when: false
+
+    - name: Get cluster nodes
+      ansible.builtin.command: kubectl --kubeconfig=/etc/kubernetes/admin.conf get nodes -o wide
+      delegate_to: "{{ master }}"
+      register: nodes
+      changed_when: false
+
+    - name: Show cluster nodes
+      ansible.builtin.debug:
+        var: nodes.stdout_lines

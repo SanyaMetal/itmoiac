@@ -1,0 +1,71 @@
+---
+- name: Initialize Kubernetes control plane and install Flannel
+  hosts: masters
+  become: true
+  vars:
+    cri_socket: unix:///run/cri-dockerd.sock
+    pod_network: 10.244.0.0/16
+    flannel_url: https://github.com/flannel-io/flannel/releases/download/v0.28.11/kube-flannel.yml
+    flannel_checksum: sha256:bc9e5462c8d09ee79d5bf29cefd9e31a6da109fbdebc358cca957d4ea0328133
+  environment:
+    KUBECONFIG: /etc/kubernetes/admin.conf
+
+  tasks:
+    - name: Get the installed kubeadm version
+      ansible.builtin.command: kubeadm version -o short
+      register: kubeadm_version
+      changed_when: false
+
+    - name: Download and verify the Flannel manifest
+      ansible.builtin.get_url:
+        url: "{{ flannel_url }}"
+        checksum: "{{ flannel_checksum }}"
+        dest: /etc/kube-flannel.yml
+        mode: "0644"
+        timeout: 60
+
+    - name: Pull control plane images through Docker
+      ansible.builtin.command: >-
+        kubeadm config images pull
+        --kubernetes-version={{ kubeadm_version.stdout }}
+        --cri-socket={{ cri_socket }}
+      args:
+        creates: /etc/kubernetes/admin.conf
+
+    - name: Initialize control plane on the private network
+      ansible.builtin.command: >-
+        kubeadm init
+        --kubernetes-version={{ kubeadm_version.stdout }}
+        --apiserver-advertise-address={{ ansible_facts['default_ipv4']['address'] }}
+        --pod-network-cidr={{ pod_network }}
+        --cri-socket={{ cri_socket }}
+        --skip-token-print
+      args:
+        creates: /etc/kubernetes/admin.conf
+
+    - name: Check that the Kubernetes API is ready
+      ansible.builtin.command: kubectl get --raw=/readyz
+      register: api_status
+      until: api_status.rc == 0
+      retries: 12
+      delay: 5
+      changed_when: false
+
+    - name: Install the Flannel pod network
+      ansible.builtin.command: kubectl apply -f /etc/kube-flannel.yml
+      register: flannel
+      changed_when: "'created' in flannel.stdout or 'configured' in flannel.stdout"
+
+    - name: Wait for the control plane node
+      ansible.builtin.command: >-
+        kubectl wait --for=condition=Ready node/{{ inventory_hostname }} --timeout=180s
+      changed_when: false
+
+    - name: Read node status
+      ansible.builtin.command: kubectl get nodes -o wide
+      register: nodes
+      changed_when: false
+
+    - name: Show node status
+      ansible.builtin.debug:
+        var: nodes.stdout_lines
