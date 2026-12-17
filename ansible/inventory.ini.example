@@ -1,0 +1,17 @@
+[masters]
+k8s-master ansible_host=10.10.0.10
+
+[workers]
+k8s-worker ansible_host=203.0.113.10
+
+[kubernetes:children]
+masters
+workers
+
+[kubernetes:vars]
+ansible_user=ubuntu
+ansible_ssh_private_key_file=~/.ssh/itmoiac
+ansible_python_interpreter=/usr/bin/python3
+
+[masters:vars]
+ansible_ssh_common_args='-o ProxyJump=ubuntu@203.0.113.10'
