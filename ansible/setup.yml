@@ -1,0 +1,46 @@
+---
+- name: Prepare Kubernetes nodes
+  hosts: kubernetes
+  become: true
+  serial: 1
+
+  vars:
+    cluster_users:
+      - developer
+      - admin
+
+  tasks:
+    - name: Update Ubuntu packages
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+        upgrade: safe
+        lock_timeout: 300
+
+    - name: Install Docker
+      ansible.builtin.apt:
+        name: docker.io
+        state: present
+        lock_timeout: 300
+
+    - name: Start Docker and enable it at boot
+      ansible.builtin.systemd_service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Create users with Docker access
+      ansible.builtin.user:
+        name: "{{ item }}"
+        group: users
+        groups: docker
+        append: true
+        shell: /bin/bash
+        create_home: true
+        state: present
+      loop: "{{ cluster_users }}"
+
+    - name: Verify Docker access for each user
+      ansible.builtin.command: "runuser -u {{ item }} -- docker ps"
+      loop: "{{ cluster_users }}"
+      changed_when: false
