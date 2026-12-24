@@ -1,0 +1,143 @@
+---
+- name: Load the application image on the workers
+  hosts: workers
+  gather_facts: false
+  any_errors_fatal: true
+  become: true
+  vars:
+    deployment: "{{ lookup('ansible.builtin.file', playbook_dir + '/../kubernetes/deployment.yml') | from_yaml }}"
+    image: "{{ deployment.spec.template.spec.containers[0].image }}"
+
+  tasks:
+    # Теги версий не перезаписываем. Для новой сборки задаём новый тег в Deployment.
+    - name: Check whether this version is already present
+      ansible.builtin.command: "docker image ls --quiet {{ image }}"
+      register: installed
+      changed_when: false
+
+    - name: Transfer the missing version from Docker Desktop
+      when: installed.stdout | trim == ''
+      block:
+        - name: Create a temporary archive in WSL
+          ansible.builtin.tempfile:
+            state: file
+            suffix: .tar.gz
+          delegate_to: localhost
+          become: false
+          register: local_archive
+
+        - name: Export the Linux image and compress it
+          ansible.builtin.shell: |
+            set -eo pipefail
+            platform=()
+            if docker image save --help | grep -q -- '--platform'; then
+              platform=(--platform linux/amd64)
+            fi
+            docker image save "${platform[@]}" {{ image | quote }} | gzip -1 > {{ local_archive.path | quote }}
+          args:
+            executable: /bin/bash
+          delegate_to: localhost
+          become: false
+
+        - name: Allocate a temporary file on the worker
+          ansible.builtin.tempfile:
+            state: file
+            suffix: .tar.gz
+          register: remote_archive
+
+        - name: Copy the image over SSH
+          ansible.builtin.copy:
+            src: "{{ local_archive.path }}"
+            dest: "{{ remote_archive.path }}"
+            mode: "0600"
+
+        - name: Import the image into Docker used by cri-dockerd
+          ansible.builtin.command: "docker image load -i {{ remote_archive.path }}"
+
+      always:
+        - name: Remove the temporary archive on the worker
+          ansible.builtin.file:
+            path: "{{ remote_archive.path }}"
+            state: absent
+          when: remote_archive.path is defined
+
+        - name: Remove the temporary archive in WSL
+          ansible.builtin.file:
+            path: "{{ local_archive.path }}"
+            state: absent
+          delegate_to: localhost
+          become: false
+          when: local_archive.path is defined
+
+    - name: Check the exact image tag on the worker
+      ansible.builtin.command: "docker image inspect {{ image }}"
+      changed_when: false
+      register: image_info
+      failed_when: >-
+        image_info.rc != 0 or
+        (image_info.stdout | from_json)[0].Os != 'linux' or
+        (image_info.stdout | from_json)[0].Architecture != 'amd64'
+
+- name: Deploy Podscope and check the Service
+  hosts: masters
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    kubectl: runuser -u developer -- kubectl -n itmoiac
+    manifests: "{{ playbook_dir }}/../kubernetes"
+
+  tasks:
+    - name: Apply the Service and Deployment as developer
+      ansible.builtin.command: "{{ kubectl }} apply --validate=strict -f -"
+      args:
+        stdin: |
+          {{ lookup('ansible.builtin.file', manifests + '/service.yml') }}
+          ---
+          {{ lookup('ansible.builtin.file', manifests + '/deployment.yml') }}
+      register: applied
+      changed_when: "'created' in applied.stdout or 'configured' in applied.stdout"
+
+    - name: Wait for the new replicas
+      ansible.builtin.command: "{{ kubectl }} rollout status deployment/podscope --timeout=180s"
+      changed_when: false
+
+    - name: Get the Deployment, pods, Service and endpoints
+      ansible.builtin.command: "{{ kubectl }} get deployment,pods,svc,endpointslices -l app=podscope -o wide"
+      register: resources
+      changed_when: false
+      tags: [status]
+
+    - name: Show the running application
+      ansible.builtin.debug:
+        var: resources.stdout_lines
+      tags: [status]
+
+    - name: Find the internal Service IP
+      ansible.builtin.command: "{{ kubectl }} get svc podscope -o jsonpath={.spec.clusterIP}"
+      register: service_ip
+      changed_when: false
+      tags: [status]
+
+    - name: Verify the HTTP response through the Service
+      ansible.builtin.uri:
+        url: "http://{{ service_ip.stdout }}/api/info"
+        use_proxy: false
+        timeout: 4
+        return_content: true
+      register: response
+      retries: 10
+      delay: 2
+      until: >-
+        response.status == 200 and
+        response.json.runtime == 'Kubernetes' and
+        response.json.namespace == 'itmoiac' and
+        response.json.pod_name | length > 0 and
+        response.json.pod_ip | length > 0 and
+        response.json.node_name | length > 0
+      tags: [status]
+
+    - name: Show the responding pod
+      ansible.builtin.debug:
+        var: response.json
+      tags: [status]
