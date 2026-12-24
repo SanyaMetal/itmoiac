@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090e18">
+  <title>Podscope · ИТМО IaC</title>
+  <link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <div class="brand"><img src="/static/logo.svg" width="31" height="34" alt="">Podscope</div>
+      <span class="project">ИТМО <b>/</b> IaC</span>
+      <a class="api" href="/api/info" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>
+        API <svg viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></svg>
+      </a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="toolbar">
+      <h1>Обзор приложения</h1>
+      <div class="actions">
+        <label><input id="auto" type="checkbox" checked><span class="switch"></span>Авто · 5 с</label>
+        <button id="refresh">
+          <svg viewBox="0 0 24 24"><path d="M21 11a9 9 0 1 0-2.5 7.3M21 4v7h-7"/></svg>
+          Новый запрос
+        </button>
+      </div>
+    </div>
+
+    <section class="panel source" aria-labelledby="name">
+      <img class="art" src="/static/stack.svg" alt="">
+      <div class="content">
+        <div class="line">
+          <span id="status" role="status" data-state="waiting">Подключение</span>
+          <span id="runtime"></span>
+        </div>
+        <div class="caption" id="caption">Источник ответа</div>
+        <h2 id="name">Ожидание ответа…</h2>
+        <dl>
+          <div>
+            <dt><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h1M7 17.5h1"/></svg><span id="nodeLabel">Нода</span></dt>
+            <dd id="node">—</dd>
+          </div>
+          <div>
+            <dt><svg viewBox="0 0 24 24"><path d="M3 19V6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z"/></svg><span id="nsLabel">Namespace</span></dt>
+            <dd id="namespace">—</dd>
+          </div>
+          <div>
+            <dt><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><span id="ipLabel">IP пода</span></dt>
+            <dd id="ip">—</dd>
+          </div>
+          <div>
+            <dt><svg viewBox="0 0 24 24"><path d="M3 4v8l9 9 9-9-9-9H4a1 1 0 0 0-1 1Z"/><circle cx="8" cy="8" r="1"/></svg>Версия</dt>
+            <dd id="version">—</dd>
+          </div>
+          <div>
+            <dt><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Время работы</dt>
+            <dd id="uptime">—</dd>
+          </div>
+          <div>
+            <dt><svg viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>Отклик</dt>
+            <dd id="latency">—</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+    <p id="error" role="alert" hidden></p>
+
+    <section class="panel history" aria-labelledby="logTitle">
+      <div class="logTop">
+        <h2 id="logTitle">История запросов</h2>
+        <span id="count">0</span>
+        <button id="clear" title="Очистить историю" aria-label="Очистить историю" disabled>
+          <svg viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m4 0-1 15H6L5 6m5 4v7m4-7v7"/></svg>
+          <span>Очистить</span>
+        </button>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Время</th><th>Экземпляр</th><th>Версия</th><th>Статус</th><th>Отклик</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div id="empty">История пока пуста</div>
+      </div>
+    </section>
+    <footer><span>ИТМО · Инфраструктура как код</span><span>FastAPI <b>/</b> <span id="env">Podscope</span></span></footer>
+  </main>
+</body>
+</html>

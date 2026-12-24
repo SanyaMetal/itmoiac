@@ -1,0 +1,147 @@
+@font-face {
+  font-family: Manrope; font-weight: 200 800; font-display: swap;
+  src: url(fonts/manrope-latin-wght-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: Manrope; font-weight: 200 800; font-display: swap;
+  src: url(fonts/manrope-cyrillic-wght-normal.woff2) format('woff2');
+  unicode-range: U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+:root {
+  color-scheme: dark;
+  --bg: #090e18; --surface: #101927; --border: #243147;
+  --text: #f0f5ff; --soft: #9daec6; --accent: #60efcf; --red: #ff8995;
+  --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font: 15px Manrope, sans-serif;
+  color: var(--text); background: var(--bg);
+}
+* {box-sizing: border-box}
+body, h1, h2, dl, dd {margin: 0}
+body {min-height: 100vh; background: radial-gradient(75% 55% at 70% 8%, #11213861, transparent)}
+.wrap {width: min(1120px, 90%); margin: 0 auto}
+header {border-bottom: 1px solid #1f2c3e; background: #0a101bcc}
+.bar, .brand, .line, .actions, .toolbar, .logTop, footer, button, .api, label, dt, #status {
+  display: flex; align-items: center;
+}
+.bar {height: 76px}
+.brand {gap: 11px; font-size: 23px; font-weight: 800; letter-spacing: -.9px}
+.project {margin-left: 22px; border-left: 1px solid #324059; padding-left: 22px; font-size: 14px; font-weight: 600; color: var(--soft)}
+b {color: #506584; font-weight: 500; margin: 0 5px}
+svg {width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0}
+.api, button {gap: 9px; font: inherit; font-size: 14px; font-weight: 700; justify-content: center; cursor: pointer; transition: .17s}
+.api {margin-left: auto; text-decoration: none; color: #ccd9ec; border: 1px solid #2b3b53; border-radius: 9px; padding: 8px 14px; font-family: var(--mono); font-weight: 500}
+.api svg:last-child {width: 13px; height: 13px}
+.api:hover, #clear:hover:enabled {color: var(--accent); border-color: #347e80}
+:focus-visible, input:focus-visible + .switch {outline: 2px solid #80bfff; outline-offset: 4px}
+.toolbar, footer {justify-content: space-between}
+.toolbar {margin: 37px 0 24px}
+h1 {font-size: clamp(26px, 3vw, 34px); font-weight: 750; letter-spacing: -1.35px}
+.actions {gap: 24px}
+button {border: none; border-radius: 10px; height: 43px; padding: 0 19px; color: #062523; background: var(--accent)}
+button:hover:enabled {background: #97ffe6}
+button:active:enabled {transform: translateY(1px)}
+button:disabled {opacity: .6; cursor: default}
+#refresh svg {stroke-width: 2.2}
+label {position: relative; font-size: 14px; font-weight: 600; gap: 10px; color: #c1ccdf; cursor: pointer}
+input {position: absolute; opacity: 0}
+.switch {display: inline-flex; align-items: center; width: 35px; height: 20px; border-radius: 30px; background: #41506a; padding: 3px}
+.switch::before {content: ''; width: 14px; height: 14px; background: #cbdaec; border-radius: 100%; transition: .15s}
+input:checked + .switch {background: var(--accent)}
+input:checked + .switch::before {transform: translateX(15px); background: #103232}
+.panel {background: var(--surface); border-radius: 20px; border: 1px solid var(--border); overflow: hidden}
+.source {position: relative; background: radial-gradient(58% 142% at 82% 55%, #133467 0%, #101f37 53%, transparent 92%), linear-gradient(110deg, #121e31, #0d1626); border-color: #29405c}
+.art {position: absolute; right: 0; top: 0; width: 46%; height: 100%; object-fit: cover; object-position: center; mask-image: linear-gradient(90deg, transparent, black 17%); pointer-events: none}
+.content {position: relative; width: 62%; padding: 32px 0 34px 36px}
+.line {gap: 13px; font-size: 13px; font-weight: 650; color: #a7b9d1}
+#status {gap: 8px; border-radius: 30px; padding: 4px 11px; background: #36e6b312; color: var(--accent); border: 1px solid #3eedbd30}
+#status::before {content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 9px currentColor}
+#status[data-state=waiting] {color: var(--soft)}
+#status[data-state=error] {color: var(--red); background: #ff899510; border-color: #ff899540}
+.caption {color: var(--soft); margin: 22px 0 5px; font-size: 14px; font-weight: 550}
+#name {font: 600 clamp(21px, 2.35vw, 30px)/1.24 var(--mono); letter-spacing: -.85px; overflow-wrap: anywhere}
+dl {display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 23px 15px; padding-top: 23px; margin-top: 22px; border-top: 1px solid #b1d3ff24; width: 97%}
+dt {color: var(--soft); gap: 8px; font-size: 14px; font-weight: 550}
+dt svg {color: #8eacd2; width: 16px}
+dd {margin-top: 8px; font: 500 17px/1.2 var(--mono); overflow-wrap: anywhere}
+#latency {color: var(--accent)}
+#error {color: var(--red)}
+.history {margin-top: 22px; background: #101826}
+.logTop {padding: 20px 28px; gap: 12px}
+h2 {font-size: 20px; font-weight: 700; letter-spacing: -.45px}
+#count {font: 13px var(--mono); padding: 3px 8px; background: #22334b; border-radius: 6px; color: #bbceea}
+#clear {margin-left: auto; font-size: 13px; height: 32px; padding: 0; color: var(--soft); background: transparent; font-weight: 600}
+#clear svg {width: 16px}
+.scroll {max-height: 292px; overflow: auto; scrollbar-color: #33475e transparent}
+table {border-collapse: collapse; table-layout: fixed; width: 100%; text-align: left}
+th, td {padding: 0 10px; overflow-wrap: anywhere}
+th {position: sticky; top: 0; height: 42px; z-index: 1; background: #162133; color: #aab9cf; font-size: 13px; font-weight: 600}
+th:first-child, td:first-child {padding-left: 28px; width: 18%}
+th:nth-child(2) {width: 37%}
+th:last-child, td:last-child {text-align: right; padding-right: 28px}
+td {border-top: 1px solid #202f43; height: 50px; font: 14px/1.5 var(--mono); color: #d3dded}
+td:first-child {color: var(--soft)}
+td:nth-child(2) {color: #e6effe}
+td:nth-child(2)::before {content: ''; display: inline-block; vertical-align: 2px; margin-right: 10px; height: 8px; width: 8px; border-radius: 100%; background: var(--instance,#74869d)}
+td:nth-child(4) {color: var(--accent)}
+.failed td:nth-child(4) {color: var(--red)}
+tbody tr:hover {background: #1b2b42}
+#empty {padding: 24px; color: var(--soft); text-align: center}
+footer {padding: 24px 1px 32px; font-size: 13px; font-weight: 500; color: #8395b2}
+@media (max-width: 950px) {
+  .content {padding-left: 24px; width: 66%}
+  .art {width: 40%; object-fit: contain}
+  dt, .caption {font-size: 13px}
+  dd {font-size: 15px}
+  th:nth-child(2) {width: 33%}
+  td {font-size: 13px}
+}
+@media (max-width: 760px) {
+  .bar {height: 64px}
+  .brand {font-size: 20px; gap: 8px}
+  .brand img {width: 25px}
+  .project {padding-left: 12px; margin-left: 12px; font-size: 12px}
+  .api {padding: 6px 9px; gap: 5px}
+  .api svg:first-child {display: none}
+  .toolbar {align-items: stretch; flex-direction: column; margin: 22px 0 16px; gap: 15px}
+  .actions {justify-content: space-between; gap: 8px}
+  button {height: 39px; padding: 0 14px; font-size: 13px}
+  label {font-size: 13px}
+  .content {width: 100%; padding: 21px}
+  .art {width: 170px; height: 120px; top: -10px; right: -15px; mask-image: linear-gradient(0deg,transparent, black 20%)}
+  .caption {font-size: 12px; margin-top: 19px; width: 63%}
+  #name {font-size: 19px; margin-top: 12px}
+  dl {width: 100%; margin-top: 18px; padding-top: 17px; gap: 19px 14px}
+  dt {font-size: 12px; gap: 5px}
+  dd {margin-top: 6px}
+  .panel {border-radius: 15px}
+  .history {margin-top: 16px}
+  .logTop {padding: 13px 18px; gap: 9px}
+  #logTitle {font-size: 17px}
+  #clear span, th:nth-child(3), td:nth-child(3) {display: none}
+  #clear {width: 32px}
+  th:first-child, td:first-child {padding-left: 14px; width: 21%}
+  th:last-child, td:last-child {padding-right: 14px}
+  td, th {padding: 6px 4px; font-size: 12px}
+  footer {font-size: 12px; flex-wrap: wrap; gap: 6px}
+}
+@media (max-width: 540px) {
+  dl {grid-template-columns: 1fr 1fr}
+  .art {width: 143px; height: 101px; right: -12px; top: 0}
+  .line {gap: 8px; font-size: 12px}
+  .caption {width: 70%}
+  td, th {font-size: 11px}
+  th:nth-child(2) {width: 39%}
+  td:nth-child(2)::before {width: 6px; height: 6px; margin-right: 4px}
+  th:last-child, td:last-child {padding-right: 9px}
+  th:first-child, td:first-child {padding-left: 10px; width: 22%}
+  footer span + span {display: none}
+}
+@media (max-width: 370px) {
+  .project {display: none}
+  .art {width: 107px; height: 86px; top: -3px}
+  #name {font-size: 17px}
+  .content {padding: 16px}
+  .actions label {font-size: 12px}
+  button {padding: 0 11px}
+  th:first-child, td:first-child {width: 24%}
+}
