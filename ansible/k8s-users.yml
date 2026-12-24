@@ -1,0 +1,144 @@
+---
+- name: Set up permissions for the project namespace
+  hosts: masters
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+
+  tasks:
+    - name: Apply namespace, role bindings and read-only access to nodes
+      ansible.builtin.command: kubectl --kubeconfig=/etc/kubernetes/admin.conf apply -f -
+      args:
+        stdin: |
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: itmoiac
+          ---
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: RoleBinding
+          metadata:
+            name: itmoiac-developer
+            namespace: itmoiac
+          subjects:
+            - {kind: User, name: developer, apiGroup: rbac.authorization.k8s.io}
+          roleRef:
+            apiGroup: rbac.authorization.k8s.io
+            kind: ClusterRole
+            name: edit
+          ---
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: RoleBinding
+          metadata:
+            name: itmoiac-admin
+            namespace: itmoiac
+          subjects:
+            - {kind: User, name: admin, apiGroup: rbac.authorization.k8s.io}
+          roleRef:
+            apiGroup: rbac.authorization.k8s.io
+            kind: ClusterRole
+            name: admin
+          ---
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: ClusterRole
+          metadata:
+            name: itmoiac-node-reader
+          rules:
+            - apiGroups: [""]
+              resources: ["nodes"]
+              verbs: ["get", "list"]
+          ---
+          apiVersion: rbac.authorization.k8s.io/v1
+          kind: ClusterRoleBinding
+          metadata:
+            name: itmoiac-node-readers
+          subjects:
+            - {kind: User, name: developer, apiGroup: rbac.authorization.k8s.io}
+            - {kind: User, name: admin, apiGroup: rbac.authorization.k8s.io}
+          roleRef:
+            apiGroup: rbac.authorization.k8s.io
+            kind: ClusterRole
+            name: itmoiac-node-reader
+      register: rbac
+      changed_when: "'created' in rbac.stdout or 'configured' in rbac.stdout"
+
+    - name: Read the installed kubeadm version
+      ansible.builtin.command: kubeadm version -o short
+      register: kubeadm_version
+      changed_when: false
+
+- name: Configure kubectl for local users on every node
+  hosts: kubernetes
+  become: true
+  gather_facts: false
+  vars:
+    master: "{{ groups['masters'][0] }}"
+    cluster_users: [developer, admin]
+    missing_users: "{{ configs.results | rejectattr('stat.exists') | map(attribute='item') | list }}"
+
+  tasks:
+    - name: Protect user kubeconfig directories
+      ansible.builtin.file:
+        path: "/home/{{ item }}/.kube"
+        owner: "{{ item }}"
+        state: directory
+        mode: "0700"
+      loop: "{{ cluster_users }}"
+
+    - name: Check for existing kubeconfigs
+      ansible.builtin.stat:
+        path: "/home/{{ item }}/.kube/config"
+        get_checksum: false
+      loop: "{{ cluster_users }}"
+      register: configs
+
+    - name: Issue a separate client certificate for each missing kubeconfig
+      ansible.builtin.command: kubeadm kubeconfig user --client-name={{ account }} --config=/dev/stdin
+      args:
+        stdin: |
+          apiVersion: kubeadm.k8s.io/v1beta4
+          kind: ClusterConfiguration
+          kubernetesVersion: "{{ hostvars[master].kubeadm_version.stdout }}"
+          controlPlaneEndpoint: "{{ hostvars[master].ansible_host }}:6443"
+      delegate_to: "{{ master }}"
+      loop: "{{ missing_users }}"
+      loop_control:
+        loop_var: account
+      register: issued
+      no_log: true
+
+    - name: Install new credentials without overwriting existing files
+      ansible.builtin.copy:
+        content: "{{ item.stdout }}\n"
+        dest: "/home/{{ item.account }}/.kube/config"
+        owner: "{{ item.account }}"
+        mode: "0600"
+        force: false
+      loop: "{{ issued.results }}"
+      no_log: true
+      diff: false
+
+    - name: Set the project namespace on new configurations
+      ansible.builtin.command: >-
+        runuser -u {{ item }} -- kubectl config set-context --current --namespace=itmoiac
+      loop: "{{ missing_users }}"
+
+    - name: Confirm each Kubernetes identity without sudo
+      ansible.builtin.command: >-
+        runuser -u {{ item }} -- kubectl --request-timeout=15s auth whoami
+        -o jsonpath={.status.userInfo.username}
+      loop: "{{ cluster_users }}"
+      register: identity
+      changed_when: false
+      failed_when: identity.rc != 0 or identity.stdout != item
+
+    - name: Verify that both users can list the nodes
+      ansible.builtin.command: runuser -u {{ item }} -- kubectl --request-timeout=15s get nodes
+      loop: "{{ cluster_users }}"
+      changed_when: false
+
+    - name: Check deployment permissions in the project
+      ansible.builtin.command: >-
+        runuser -u {{ item }} -- kubectl --request-timeout=15s auth can-i create deployments -n itmoiac
+      loop: "{{ cluster_users }}"
+      changed_when: false

@@ -1,0 +1,6 @@
+---
+- import_playbook: setup.yml
+- import_playbook: k8s-prepare.yml
+- import_playbook: k8s-master.yml
+- import_playbook: k8s-worker.yml
+- import_playbook: k8s-users.yml
