@@ -9,7 +9,6 @@
     image: "{{ deployment.spec.template.spec.containers[0].image }}"
 
   tasks:
-    # Теги версий не перезаписываем. Для новой сборки задаём новый тег в Deployment.
     - name: Check whether this version is already present
       ansible.builtin.command: "docker image ls --quiet {{ image }}"
       register: installed

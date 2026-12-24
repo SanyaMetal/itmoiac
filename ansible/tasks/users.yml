@@ -1,0 +1,16 @@
+---
+- name: Create users with Docker access
+  ansible.builtin.user:
+    name: "{{ item }}"
+    group: users
+    groups: docker
+    append: true
+    shell: /bin/bash
+    create_home: true
+    state: present
+  loop: "{{ cluster_users | list }}"
+
+- name: Verify Docker access for each user
+  ansible.builtin.command: "runuser -u {{ item }} -- docker ps"
+  loop: "{{ cluster_users | list }}"
+  changed_when: false

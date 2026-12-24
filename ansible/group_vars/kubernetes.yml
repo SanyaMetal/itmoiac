@@ -1,0 +1,6 @@
+---
+# Имя Linux-пользователя и его роль в namespace itmoiac.
+cluster_users:
+  developer: edit
+  admin: admin
+  tester: view

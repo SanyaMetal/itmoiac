@@ -8,8 +8,8 @@ locals {
 
     k8s-worker = {
       ip     = "10.10.0.11"
-      cores  = 2
-      memory = 4
+      cores  = 4
+      memory = 8
     }
   }
 }

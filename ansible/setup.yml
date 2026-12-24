@@ -4,11 +4,6 @@
   become: true
   serial: 1
 
-  vars:
-    cluster_users:
-      - developer
-      - admin
-
   tasks:
     - name: Update Ubuntu packages
       ansible.builtin.apt:
@@ -29,18 +24,5 @@
         state: started
         enabled: true
 
-    - name: Create users with Docker access
-      ansible.builtin.user:
-        name: "{{ item }}"
-        group: users
-        groups: docker
-        append: true
-        shell: /bin/bash
-        create_home: true
-        state: present
-      loop: "{{ cluster_users }}"
-
-    - name: Verify Docker access for each user
-      ansible.builtin.command: "runuser -u {{ item }} -- docker ps"
-      loop: "{{ cluster_users }}"
-      changed_when: false
+    - name: Configure local users
+      ansible.builtin.import_tasks: tasks/users.yml

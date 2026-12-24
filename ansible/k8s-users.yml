@@ -14,30 +14,22 @@
           kind: Namespace
           metadata:
             name: itmoiac
+          {% for account, role in cluster_users.items() %}
           ---
           apiVersion: rbac.authorization.k8s.io/v1
           kind: RoleBinding
           metadata:
-            name: itmoiac-developer
+            name: itmoiac-{{ account }}
             namespace: itmoiac
           subjects:
-            - {kind: User, name: developer, apiGroup: rbac.authorization.k8s.io}
+            - kind: User
+              name: {{ account }}
+              apiGroup: rbac.authorization.k8s.io
           roleRef:
             apiGroup: rbac.authorization.k8s.io
             kind: ClusterRole
-            name: edit
-          ---
-          apiVersion: rbac.authorization.k8s.io/v1
-          kind: RoleBinding
-          metadata:
-            name: itmoiac-admin
-            namespace: itmoiac
-          subjects:
-            - {kind: User, name: admin, apiGroup: rbac.authorization.k8s.io}
-          roleRef:
-            apiGroup: rbac.authorization.k8s.io
-            kind: ClusterRole
-            name: admin
+            name: {{ role }}
+          {% endfor %}
           ---
           apiVersion: rbac.authorization.k8s.io/v1
           kind: ClusterRole
@@ -53,8 +45,11 @@
           metadata:
             name: itmoiac-node-readers
           subjects:
-            - {kind: User, name: developer, apiGroup: rbac.authorization.k8s.io}
-            - {kind: User, name: admin, apiGroup: rbac.authorization.k8s.io}
+          {% for account in cluster_users %}
+            - kind: User
+              name: {{ account }}
+              apiGroup: rbac.authorization.k8s.io
+          {% endfor %}
           roleRef:
             apiGroup: rbac.authorization.k8s.io
             kind: ClusterRole
@@ -73,7 +68,6 @@
   gather_facts: false
   vars:
     master: "{{ groups['masters'][0] }}"
-    cluster_users: [developer, admin]
     missing_users: "{{ configs.results | rejectattr('stat.exists') | map(attribute='item') | list }}"
 
   tasks:
@@ -83,13 +77,13 @@
         owner: "{{ item }}"
         state: directory
         mode: "0700"
-      loop: "{{ cluster_users }}"
+      loop: "{{ cluster_users | list }}"
 
     - name: Check for existing kubeconfigs
       ansible.builtin.stat:
         path: "/home/{{ item }}/.kube/config"
         get_checksum: false
-      loop: "{{ cluster_users }}"
+      loop: "{{ cluster_users | list }}"
       register: configs
 
     - name: Issue a separate client certificate for each missing kubeconfig
@@ -127,18 +121,37 @@
       ansible.builtin.command: >-
         runuser -u {{ item }} -- kubectl --request-timeout=15s auth whoami
         -o jsonpath={.status.userInfo.username}
-      loop: "{{ cluster_users }}"
+      loop: "{{ cluster_users | list }}"
       register: identity
       changed_when: false
       failed_when: identity.rc != 0 or identity.stdout != item
 
-    - name: Verify that both users can list the nodes
+    - name: Verify that each user can list the nodes
       ansible.builtin.command: runuser -u {{ item }} -- kubectl --request-timeout=15s get nodes
-      loop: "{{ cluster_users }}"
+      loop: "{{ cluster_users | list }}"
       changed_when: false
 
-    - name: Check deployment permissions in the project
+    - name: Verify read access in the project
       ansible.builtin.command: >-
-        runuser -u {{ item }} -- kubectl --request-timeout=15s auth can-i create deployments -n itmoiac
-      loop: "{{ cluster_users }}"
+        runuser -u {{ item }} -- kubectl --request-timeout=15s -n itmoiac get deployments
+      loop: "{{ cluster_users | list }}"
       changed_when: false
+
+    # kubectl auth can-i возвращает код 1 при штатном отказе в доступе.
+    - name: Check who can create deployments
+      ansible.builtin.command: >-
+        runuser -u {{ item.key }} -- kubectl --request-timeout=15s
+        auth can-i create deployments -n itmoiac
+      loop: "{{ cluster_users | dict2items }}"
+      register: permission
+      changed_when: false
+      failed_when: >-
+        (item.value == 'view' and (permission.rc != 1 or permission.stdout != 'no')) or
+        (item.value != 'view' and (permission.rc != 0 or permission.stdout != 'yes'))
+
+    - name: Show deployment permissions
+      ansible.builtin.debug:
+        msg: "{{ item.item.key }} ({{ item.item.value }}) — create deployments = {{ item.stdout }}"
+      loop: "{{ permission.results }}"
+      loop_control:
+        label: "{{ item.item.key }}"
